@@ -67,6 +67,11 @@ function Invoke-SelfTest {
   [void](Test-That 'pattern SignatureRefused matches both forms' ((@($ref | Where-Object { $_ -match (Expand-Pattern 'SignatureRefused') })).Count -eq 2))
   [void](Test-That 'pattern SignatureOk does not match a refusal' ($null -eq (Find-Line $ref (Expand-Pattern 'SignatureOk'))))
   [void](Test-That 'pattern UpdateError ignores a normal run' ($null -eq (Find-Line $deltaLines (Expand-Pattern 'UpdateError'))))
+  # a failed delta falls back to the full download (electron-updater warns first): the run goes on, only the delta check fails
+  $fbWarn = @($ts + 'sha512 checksum mismatch after differential download (old blockmap was read from the local cache): cached "installer.exe" is likely out of sync')
+  [void](Test-That 'pattern UpdateError lets a delta fallback go on' ($null -eq (Find-Line $fbWarn (Expand-Pattern 'UpdateError'))))
+  $fullBad = @($ts + 'electron-updater: Error: sha512 checksum mismatch, expected abc, got def')
+  [void](Test-That 'pattern UpdateError stops on a bad full download' ($null -ne (Find-Line $fullBad (Expand-Pattern 'UpdateError'))))
   $sums = Read-Sha256Sums ("{0}  RuleZero-Setup-0.2.3.exe`n{1} *RuleZero-Setup-0.2.3.exe.blockmap`r`n" -f ('a' * 64), ('B' * 64))
   [void](Test-That 'parse SHA256SUMS.txt' ($sums['RuleZero-Setup-0.2.3.exe'] -eq ('a' * 64) -and $sums['RuleZero-Setup-0.2.3.exe.blockmap'] -eq ('b' * 64)) ("{0} entries" -f $sums.Count))
   [void](Test-That 'parse latest.yml' ((Get-YmlVersion "version: 0.2.3`nfiles:`n  - url: RuleZero-Setup-0.2.3.exe`n") -eq '0.2.3'))
