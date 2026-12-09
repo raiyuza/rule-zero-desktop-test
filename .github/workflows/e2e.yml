@@ -125,13 +125,12 @@ jobs:
       E2E_TAMPER_REPO: ${{ inputs.tamper_repo || github.repository }}
     steps:
       - uses: actions/checkout@v4
-      - name: What an AppImage needs (FUSE 2, a display) and an Electron sandbox that can start
-        # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor, which Electron's sandbox needs; Fedora, Arch,
-        # Debian and older Ubuntu do not. The app keeps its sandbox on, so this runner is set up like those.
+      - name: What an AppImage needs (FUSE 2, a display)
+        # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor, which Electron's sandbox needs. That stays
+        # as on a player's Ubuntu: the app starts without the sandbox and says so; e2e-linux.sh lifts it once to check "on".
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libfuse2t64 xvfb > /dev/null
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install, update (AppImage), tamper
         run: |
           [ -n "$E2E_TAMPER_VERSION" ] || unset E2E_TAMPER_REPO
