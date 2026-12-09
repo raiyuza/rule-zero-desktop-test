@@ -16,8 +16,8 @@
 # and after both: the file is vTO's (sha256 from the release), the new version runs ("Rule Zero desktop vTO" in the log).
 # Tamper: start vTO against E2E_TAMPER_REPO (latest release vE2E_TAMPER_VERSION with a wrong .sig): "signature refused",
 # the file unchanged, the app keeps running, the refused download not kept.
-# Sandbox (E2E_SANDBOX=1, the default; vTO must be 0.3.96 or later): vTO logs "sandbox: off (Ubuntu's AppArmor ...)" while
-# kernel.apparmor_restrict_unprivileged_userns is 1, and "sandbox: on" once it is 0 (set with sudo -n, then put back).
+# Sandbox (E2E_SANDBOX=1, the default; vTO must be 0.3.96 or later): vTO logs "sandbox: on" when the launcher's probe
+# (unshare -Ur true) works, and "sandbox: off (<reason>)" when it fails (forced with a failing unshare on PATH).
 # Prints [PASS]/[FAIL]/[INFO] lines, writes $E2E_WORK/report.md and $E2E_WORK/desktop.log; exit 1 on any FAIL.
 set -uo pipefail
 
@@ -178,10 +178,13 @@ case "$MODE" in
 esac
 
 # --- sandbox ----------------------------------------------------------------------------------------------------------------
+# The AppImage's launcher (AppRun) decides: it adds --no-sandbox only when `unshare -Ur true` fails (Ubuntu 24.04's AppArmor
+# restriction where it is enforced). So the app must say what that probe says here; and with a failing unshare first on
+# PATH (the launcher's own fallback, as on a blocking Ubuntu desktop) it must say "off" with the reason.
 RESTRICT=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
-sandbox_start() {   # sandbox_start <label> <expected regex>: start vTO, check its sandbox line, quit it
+sandbox_start() {   # sandbox_start <label> <expected regex> [PATH]: start vTO, check its sandbox line, quit it
   local off line
-  off=$(log_end); start_app RZ_UPDATE_REPO="$REPO"
+  off=$(log_end); start_app RZ_UPDATE_REPO="$REPO" PATH="${3:-$PATH}"
   line=$(wait_log "$off" "Rule Zero desktop $TO " '' 120); check "$1: v$TO starts" "$(ok $?)" "${line:-not seen (see app-$starts.out)}"
   line=$(wait_log "$off" "sandbox: (on|off)" '' 30)
   check "$1: the app says $2" "$(grep -qE -- "$2" <<< "$line" && echo 1 || echo 0)" "${line:-no sandbox line}"
@@ -190,18 +193,17 @@ sandbox_start() {   # sandbox_start <label> <expected regex>: start vTO, check i
 if [ "${E2E_SANDBOX:-1}" = 1 ]; then
   section "sandbox"
   install_from "$TO" && rm -rf "$CACHE"
-  was=$(cat "$RESTRICT" 2>/dev/null || echo n/a); info "sandbox: user namespaces restricted" "$was"
-  if [ "$was" = 1 ]; then
-    sandbox_start "sandbox restricted" "^.*sandbox: off \\(Ubuntu's AppArmor restricts"
-    if sudo -n sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 2>/dev/null; then
-      sandbox_start "sandbox allowed" "sandbox: on$"
-      sudo -n sysctl -qw kernel.apparmor_restrict_unprivileged_userns=1
-    else
-      info "sandbox allowed" "skipped: no sudo -n to lift the restriction"
-    fi
+  restricted=$(cat "$RESTRICT" 2>/dev/null || echo n/a)
+  if unshare -Ur true 2>/dev/null; then probe=works; else probe=fails; fi
+  info "sandbox: this system" "apparmor_restrict_unprivileged_userns=$restricted; unshare -Ur true $probe"
+  if [ "$probe" = works ]; then
+    sandbox_start "sandbox as the launcher finds it" "sandbox: on$"
   else
-    sandbox_start "sandbox allowed" "sandbox: on$"
+    sandbox_start "sandbox as the launcher finds it" "sandbox: off \\("
   fi
+  fake="$WORK/no-userns"; mkdir -p "$fake"; printf '#!/bin/sh\nexit 1\n' > "$fake/unshare"; chmod +x "$fake/unshare"
+  if [ "$restricted" = 1 ]; then want="sandbox: off \\(Ubuntu's AppArmor restricts"; else want="sandbox: off \\("; fi
+  sandbox_start "sandbox where user namespaces fail" "$want" "$fake:$PATH"
 fi
 
 # --- tamper -----------------------------------------------------------------------------------------------------------------
