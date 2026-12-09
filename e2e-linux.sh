@@ -78,11 +78,15 @@ wait_log() {
   return 1
 }
 log_end() { [ -f "$LOG" ] && echo $(( $(stat -c %s "$LOG") + 1 )) || echo 1; }
-stop_app() {   # a normal quit (SIGTERM: Electron quits through app 'quit'); then wait up to 60 s
-  local p until=$((SECONDS + 60))
-  for p in $(main_pids); do kill -TERM "$p" 2>/dev/null; done
-  while app_running && [ $SECONDS -lt $until ]; do sleep 1; done
-  ! app_running
+stop_app() {   # a normal quit (SIGTERM: Electron quits through app 'quit'); then wait up to 60 s for THOSE processes to end
+  # (an update installed on quit relaunches the new version from the same path: a new pid, not the old one hanging)
+  local p until=$((SECONDS + 60)) sent
+  sent=$(main_pids)
+  for p in $sent; do kill -TERM "$p" 2>/dev/null; done
+  still() { for p in $sent; do [ -d "/proc/$p" ] && echo "$p"; done; }
+  while [ -n "$(still)" ] && [ $SECONDS -lt $until ]; do sleep 1; done
+  stopped_left=$(still | tr '\n' ' ')
+  [ -z "$stopped_left" ]
 }
 start_app() {   # start_app <extra env...>: the AppImage in the background, its output in $WORK/app-<n>.out
   starts=$(( ${starts:-0} + 1 ))
@@ -152,7 +156,7 @@ update_run() {   # update_run OnQuit|WhenReady
   line=$(wait_log "$off" "update: downloaded $TO " '' 30)
   check "$L: downloaded as a delta" "$(grep -q '(delta' <<< "$line" && echo 1 || echo 0)" "${line:-not seen}; $(log_lines "$off" | grep -E -m1 'Cannot download differentially' || true)"
   if [ "$m" = OnQuit ]; then
-    stop_app; check "$L: the app quits on SIGTERM within 60 s" "$(ok $?)" "$(main_pids | tr '\n' ' ')"
+    stop_app; check "$L: the app quits on SIGTERM within 60 s" "$(ok $?)" "${stopped_left:+still running: $stopped_left}"
   fi
   line=$(wait_log "$off" "update: (test hook RZ_UPDATE_INSTALL_WHEN_READY: installing now|installing $TO)" '' 120)
   check "$L: it installs" "$(ok $?)" "${line:-not seen}"
@@ -160,7 +164,7 @@ update_run() {   # update_run OnQuit|WhenReady
   check "$L: v$TO starts again by itself" "$(ok $?)" "${line:-not seen within 180 s}"
   check "$L: the AppImage is v$TO's, at the same path" "$([ "$(sha_of "$APP")" = "$TO_SHA" ] && echo 1 || echo 0)" "sha256 $(sha_of "$APP") expected $TO_SHA"
   check "$L: no other AppImage left next to it" "$([ "$(ls "$WORK/app" | wc -l)" = 1 ] && echo 1 || echo 0)" "$(ls "$WORK/app" | tr '\n' ' ')"
-  sleep 5; stop_app; check "$L: the new version quits within 60 s" "$(ok $?)" "$(main_pids | tr '\n' ' ')"
+  sleep 5; stop_app; check "$L: the new version quits within 60 s" "$(ok $?)" "${stopped_left:+still running: $stopped_left}"
 }
 
 case "$MODE" in
