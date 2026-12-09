@@ -119,7 +119,7 @@ $DefaultPatterns = [ordered]@{
   AppDelta         = 'update:.*\bdownloaded\b.*\b(delta|differential)\b'
   AppFull          = 'update:.*\bdownloaded\b.*\bfull\b'
   # Anything that means the update cannot happen in this run (fail fast instead of waiting for the timeout).
-  UpdateError      = '(update:.*\b(error|failed)\b|update check failed|ERR_UPDATER_|sha512 checksum mismatch)'
+  UpdateError      = '(update:.*\b(error|failed)\b|update check failed|ERR_UPDATER_|sha512 checksum mismatch(?! after differential download))'
 }
 foreach ($k in @($Patterns.Keys)) { $DefaultPatterns[$k] = [string]$Patterns[$k] }
 $P = $DefaultPatterns
