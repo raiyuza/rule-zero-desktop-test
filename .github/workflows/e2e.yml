@@ -127,7 +127,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: What an AppImage needs (FUSE 2, a display)
         # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor, which Electron's sandbox needs. That stays
-        # as on a player's Ubuntu: the app starts without the sandbox and says so; e2e-linux.sh lifts it once to check "on".
+        # as on a player's Ubuntu. e2e-linux.sh checks the app against the launcher's own probe (unshare -Ur true), and the
+        # launcher's fallback with a failing unshare: the app starts without the sandbox and says so.
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libfuse2t64 xvfb > /dev/null
