@@ -1,7 +1,7 @@
 # Rule Zero desktop: end-to-end test of install -> self-update -> uninstall on a fresh GitHub Windows runner.
-# Lives in the public test feed repo (raiyuza/rule-zero-desktop-test), next to e2e-update.ps1 at the repo root.
-# Source of both files: Inre4lity/rule-zero desktop/scripts/e2e/feed-repo/ and desktop/scripts/e2e-update.ps1 (copy them
-# together; the contract is docs/plans/2026-11-26-desktop-self-update.md, "End-to-end test").
+# Lives in the public test feed repo (raiyuza/rule-zero-desktop-test), next to e2e-update.ps1 and its parts e2e/*.ps1 at
+# the repo root. Their only source: Inre4lity/rule-zero desktop/scripts/e2e/feed-repo/ (copy that folder's files as they are
+# into the feed repo; the contract is docs/plans/2026-11-26-desktop-self-update.md, "End-to-end test").
 #
 # Needs releases v<from_version> and v<to_version> in this repo (installer, .blockmap, .sig, latest.yml, SHA256SUMS.txt),
 # with v<to_version> the latest normal (non pre-release) release. The tamper step needs a repo whose latest release is
