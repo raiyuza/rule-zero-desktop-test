@@ -69,9 +69,8 @@ function Invoke-UpdateRun([string]$RunMode) {
   [void](Test-That "$L`: installer finished, DisplayVersion = $ToVersion" $installed ("DisplayVersion " + (Get-DisplayVersion) + "; installers: " + (Format-Procs (Get-InstallerProcesses))) $run.installSeconds)
 
   if ($script:installerCmd) {
-    $args1 = Split-CommandLine $script:installerCmd
-    [void](Test-That "$L`: installer shows its progress (no /S)" (-not ($args1 -contains '/S')) $script:installerCmd)
-    [void](Test-That "$L`: installer starts the app again (--force-run)" ($args1 -contains '--force-run') $script:installerCmd)
+    [void](Test-That "$L`: installer shows its progress (no /S)" ($script:installerCmd -cnotmatch '(^|\s)/S(\s|$)') $script:installerCmd)
+    [void](Test-That "$L`: installer starts the app again (--force-run)" ($script:installerCmd -match '(^|\s)--force-run(\s|$)') $script:installerCmd)
   } else {
     Add-Check "$L`: installer command line" 'INFO' 'not caught while it ran (too short a run, or no access to its command line)'
   }
