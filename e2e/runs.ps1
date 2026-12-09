@@ -110,7 +110,9 @@ function Invoke-TamperRun {
   $sw = [Diagnostics.Stopwatch]::StartNew()
   $proc = Start-App $envs
   Add-Check "$L`: app started" 'INFO' ("pid {0}, RZ_UPDATE_REPO={1}" -f $proc.Id, $TamperRepo)
-  $r = Wait-LogEvents $tail @{ refused = (Expand-Pattern 'SignatureRefused') } @{ downloaded = (Expand-Pattern 'Downloaded' $TamperVersion); signatureOk = (Expand-Pattern 'SignatureOk') } $TimeoutSec $proc.Id
+  # Only our own verdict counts: since the one check path (update-flow.ts) the check runs AFTER electron-updater's "has been
+  # downloaded" line, so that line says nothing about acceptance any more.
+  $r = Wait-LogEvents $tail @{ refused = (Expand-Pattern 'SignatureRefused') } @{ signatureOk = (Expand-Pattern 'SignatureOk') } $TimeoutSec $proc.Id
   $run.downloadSeconds = [Math]::Round($sw.Elapsed.TotalSeconds, 1)
   $av = Find-Line $tail.Lines (Expand-Pattern 'Available' $TamperVersion)
   [void](Test-That "$L`: log 'available' $TamperVersion" ($null -ne $av) ($(if ($av) { $av } else { 'not seen' })))
