@@ -6,8 +6,9 @@
 #   E2E_REPO=owner/name E2E_FROM=0.3.94 E2E_TO=0.3.95 [E2E_MODE=Both|OnQuit|WhenReady|none]
 #   [E2E_TAMPER_REPO=owner/name E2E_TAMPER_VERSION=0.3.96] [E2E_WORK=dir] [E2E_TIMEOUT=900] bash e2e-linux.sh
 #
-# Needs: curl, sha256sum, pgrep, a display ($DISPLAY, or Xvfb, which it starts on :99), libfuse2 for the AppImage, and an
-# Electron sandbox that can start (Ubuntu 24.04+: sysctl kernel.apparmor_restrict_unprivileged_userns=0; e2e.yml does that).
+# Needs: curl, sha256sum, pgrep, a display ($DISPLAY, or Xvfb, which it starts on :99), libfuse2 for the AppImage. Ubuntu
+# 24.04's AppArmor restriction on user namespaces stays as it is: the AppImage's launcher then starts the app without the
+# sandbox, and the app says so (src/main/sandbox.ts).
 # Per run: download vFROM's RuleZero-x86_64.AppImage (checked against SHA256SUMS.txt), start it with RZ_ENGINE=0 and
 # RZ_UPDATE_REPO, and expect from the app's log: available vTO, signature ok, a delta download; then
 #   WhenReady  RZ_UPDATE_INSTALL_WHEN_READY=1: the app quits by itself, the new AppImage replaces the file and starts
@@ -15,6 +16,8 @@
 # and after both: the file is vTO's (sha256 from the release), the new version runs ("Rule Zero desktop vTO" in the log).
 # Tamper: start vTO against E2E_TAMPER_REPO (latest release vE2E_TAMPER_VERSION with a wrong .sig): "signature refused",
 # the file unchanged, the app keeps running, the refused download not kept.
+# Sandbox (E2E_SANDBOX=1, the default; vTO must be 0.3.96 or later): vTO logs "sandbox: off (Ubuntu's AppArmor ...)" while
+# kernel.apparmor_restrict_unprivileged_userns is 1, and "sandbox: on" once it is 0 (set with sudo -n, then put back).
 # Prints [PASS]/[FAIL]/[INFO] lines, writes $E2E_WORK/report.md and $E2E_WORK/desktop.log; exit 1 on any FAIL.
 set -uo pipefail
 
@@ -173,6 +176,33 @@ case "$MODE" in
   none) ;;
   *) echo "E2E_MODE must be Both, OnQuit, WhenReady or none" >&2; exit 2 ;;
 esac
+
+# --- sandbox ----------------------------------------------------------------------------------------------------------------
+RESTRICT=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+sandbox_start() {   # sandbox_start <label> <expected regex>: start vTO, check its sandbox line, quit it
+  local off line
+  off=$(log_end); start_app RZ_UPDATE_REPO="$REPO"
+  line=$(wait_log "$off" "Rule Zero desktop $TO " '' 120); check "$1: v$TO starts" "$(ok $?)" "${line:-not seen (see app-$starts.out)}"
+  line=$(wait_log "$off" "sandbox: (on|off)" '' 30)
+  check "$1: the app says $2" "$(grep -qE -- "$2" <<< "$line" && echo 1 || echo 0)" "${line:-no sandbox line}"
+  stop_app; check "$1: it quits within 60 s" "$(ok $?)" "${stopped_left:+still running: $stopped_left}"
+}
+if [ "${E2E_SANDBOX:-1}" = 1 ]; then
+  section "sandbox"
+  install_from "$TO" && rm -rf "$CACHE"
+  was=$(cat "$RESTRICT" 2>/dev/null || echo n/a); info "sandbox: user namespaces restricted" "$was"
+  if [ "$was" = 1 ]; then
+    sandbox_start "sandbox restricted" "^.*sandbox: off \\(Ubuntu's AppArmor restricts"
+    if sudo -n sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 2>/dev/null; then
+      sandbox_start "sandbox allowed" "sandbox: on$"
+      sudo -n sysctl -qw kernel.apparmor_restrict_unprivileged_userns=1
+    else
+      info "sandbox allowed" "skipped: no sudo -n to lift the restriction"
+    fi
+  else
+    sandbox_start "sandbox allowed" "sandbox: on$"
+  fi
+fi
 
 # --- tamper -----------------------------------------------------------------------------------------------------------------
 if [ -n "$TAMPER_REPO" ] && [ -n "$TAMPER_VERSION" ]; then
